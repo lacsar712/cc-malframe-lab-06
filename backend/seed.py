@@ -67,4 +67,28 @@ def seed_data() -> None:
             "INSERT INTO release_sign(rel_no, rpt_no, signer, seal, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
             ["REL-01", "RPT-01", "值班员", "未签", "草稿", "seed-rel", "seeder", ts, ts],
         )
+        # —— 齐套正例链：摘要一致且闭环、报告正式、待签发（用于界面“可推进”态对照）——
+        ok_hex = "aa" * 32
+        conn.execute(
+            "INSERT INTO checksum_verify(chk_no, arc_no, algo, expect_hex, got_hex, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            ["CHK-OK-01", "ARC-01", "sha256", ok_hex, ok_hex, "已完成", "seed-ok-chk", "seeder", ts, ts],
+        )
+        conn.execute(
+            "INSERT INTO fight_report(rpt_no, chk_no, score, verdict, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            ["RPT-OK-01", "CHK-OK-01", 96.0, "摘要一致·对抗通过", "正式", "seed-ok-rpt", "seeder", ts, ts],
+        )
+        # —— 已闭环签发正例链 ——
+        done_hex = "11" * 32
+        conn.execute(
+            "INSERT INTO checksum_verify(chk_no, arc_no, algo, expect_hex, got_hex, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            ["CHK-DONE-01", "ARC-01", "sha256", done_hex, done_hex, "已完成", "seed-done-chk", "seeder", ts, ts],
+        )
+        conn.execute(
+            "INSERT INTO fight_report(rpt_no, chk_no, score, verdict, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            ["RPT-DONE-01", "CHK-DONE-01", 99.0, "全链齐套·准予签发", "已签发", "seed-done-rpt", "seeder", ts, ts],
+        )
+        conn.execute(
+            "INSERT INTO release_sign(rel_no, rpt_no, signer, seal, status, note, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
+            ["REL-DONE-01", "RPT-DONE-01", "值班长", "SEAL-DONE-01", "已签发", "seed-done-rel", "seeder", ts, ts],
+        )
         conn.commit()

@@ -13,7 +13,8 @@ from db import ensure_db
 from seed import seed_data
 from session_util import COOKIE, current_user, require_login, require_write
 from services.policy import policy_bundle
-from services import GATE_MOD
+from services import GATE_MOD, chain_gate
+from services.chain_gate import GateError
 
 FRONTEND = Path(os.environ.get("LAB_FRONTEND") or str(Path(__file__).resolve().parents[1] / "frontend"))
 
@@ -128,6 +129,50 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
         payload = body or {}
         return json_bytes(gate.run_probe(str(payload.get("hex") or ""), str(payload.get("expect") or ""))) + (None, None, None)
 
+    # ---- malframe-06：校验-报告-签发 对账闸口 / 吞吐指示 / 补齐摘要 ----
+    if method == "GET" and path == "/api/gate/reconcile":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(chain_gate.reconcile()) + (None, None, None)
+    if method == "POST" and path == "/api/gate/reconcile":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(chain_gate.reconcile()) + (None, None, None)
+    if method == "GET" and path == "/api/gate/throughput":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        return json_bytes(chain_gate.throughput()) + (None, None, None)
+    if method == "GET" and path in ("/api/checksums/queue", "/api/reports/queue", "/api/releases/queue"):
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        queue_map = {
+            "/api/checksums/queue": chain_gate.checksum_queue,
+            "/api/reports/queue": chain_gate.report_queue,
+            "/api/releases/queue": chain_gate.release_queue,
+        }
+        return json_bytes(queue_map[path]()) + (None, None, None)
+    if method == "POST" and path == "/api/checksums/complete":
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        try:
+            from services import checksums_svc
+            item = checksums_svc.complete_summary(str((body or {}).get("chk_no") or ""), u["username"])
+        except GateError as e:
+            return json_bytes(e.to_dict(), e.http_status) + (None, None, None)
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes({"item": item}) + (None, None, None)
+
     if path.startswith("/api/codec/") and method == "POST":
         try:
             require_login(req)
@@ -187,6 +232,8 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
             svc = import_module(f"services.{modname}")
             try:
                 item = svc.create_item(body or {}, u["username"])
+            except GateError as e:
+                return json_bytes(e.to_dict(), e.http_status) + (None, None, None)
             except ValueError as e:
                 return json_bytes({"error": str(e)}, 400) + (None, None, None)
             return json_bytes({"item": item}) + (None, None, None)
@@ -203,6 +250,8 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
             svc = import_module(f"services.{modname}")
             try:
                 item = svc.update_status(item_id, str((body or {}).get("status") or ""), u["username"])
+            except GateError as e:
+                return json_bytes(e.to_dict(), e.http_status) + (None, None, None)
             except ValueError as e:
                 return json_bytes({"error": str(e)}, 400) + (None, None, None)
             return json_bytes({"item": item}) + (None, None, None)

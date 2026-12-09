@@ -1,12 +1,20 @@
 # -*- coding: utf-8 -*-
 """畸形字节流对抗编解码台 · 校验和核验。"""
 from __future__ import annotations
+import sqlite3
 from typing import Any
 from db import audit, connect, now_iso
 from services.policy import validate_status
+from services import chain_gate
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
+    with connect() as conn:
+        rows = conn.execute("SELECT * FROM checksum_verify ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [chain_gate.annotate_checksum(dict(r)) for r in rows]
+
+
+def list_raw(limit: int = 500) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute("SELECT * FROM checksum_verify ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
@@ -18,13 +26,24 @@ def get_item(item_id: int) -> dict[str, Any] | None:
     return dict(r) if r else None
 
 
+def complete_summary(chk_no: str, actor: str) -> dict[str, Any]:
+    """界面/联调“补齐摘要格并闭环”的统一入口（权威判定仍在 chain_gate）。"""
+    return chain_gate.complete_checksum(chk_no, actor)
+
+
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     data = dict(payload or {})
     data.setdefault("status", "草稿")
     data.setdefault("note", "")
-    for key in ['chk_no', 'arc_no', 'algo', 'got_hex']:
+    # expect_hex 是齐套判定的权威期望格，schema 为 NOT NULL；历史版本漏插该列会导致 500。
+    for key in ['chk_no', 'arc_no', 'algo', 'expect_hex', 'got_hex']:
         if data.get(key) in (None, ""):
             raise ValueError(f"{key}不能为空")
+    for hex_key in ('expect_hex', 'got_hex'):
+        hv = str(data.get(hex_key) or "").strip()
+        if hv.lower().startswith("0x"):
+            hv = hv[2:]
+        data[hex_key] = hv.replace(" ", "")
     if "algo" in data and "algo" != "fixture_path":
         try:
             if data["algo"] not in ("", None):
@@ -34,16 +53,20 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     data["created_at"] = now_iso()
     data["updated_at"] = now_iso()
     data["actor"] = actor or "system"
-    cols = ['chk_no', 'arc_no', 'algo', 'got_hex', 'status', 'note', 'actor', 'created_at', 'updated_at']
+    cols = ['chk_no', 'arc_no', 'algo', 'expect_hex', 'got_hex', 'status', 'note', 'actor', 'created_at', 'updated_at']
     values = [data.get(c) for c in cols]
     ph = ", ".join("?" for _ in cols)
-    with connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO checksum_verify (" + ", ".join(cols) + ") VALUES (" + ph + ")",
-            values,
-        )
-        conn.commit()
-        item_id = int(cur.lastrowid)
+    try:
+        with connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO checksum_verify (" + ", ".join(cols) + ") VALUES (" + ph + ")",
+                values,
+            )
+            conn.commit()
+            item_id = int(cur.lastrowid)
+    except sqlite3.IntegrityError as exc:
+        # 业务单号等唯一约束撞车（若后续加唯一索引）或 NOT NULL 缺失，统一按 400 业务错误返回。
+        raise ValueError(f"校验行写入被约束拒绝：{exc}") from exc
     audit("checksum_verify", item_id, "create", "校验和核验写入", actor)
     item = get_item(item_id)
     if not item:
@@ -72,7 +95,7 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
 
 
 def summarize() -> dict[str, Any]:
-    rows = list_items(500)
+    rows = list_raw(500)
     by: dict[str, int] = {}
     for r in rows:
         st = str(r.get("status") or "未知")
@@ -86,7 +109,7 @@ def page_bundle() -> dict[str, Any]:
         "title": "校验和核验",
         "table": "checksum_verify",
         "summary": summarize(),
-        "note": "校验和核验写口服务本工序；下游联读走 mal_gate。",
+        "note": "校验主册是齐套唯一事实源；缺摘要键在报告/签发两侧同拒，补齐后统一翻为可推进态。",
         "key_field": "chk_no",
     }
 

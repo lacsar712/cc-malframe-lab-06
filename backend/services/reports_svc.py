@@ -1,12 +1,25 @@
 # -*- coding: utf-8 -*-
-"""畸形字节流对抗编解码台 · 对抗报告。"""
+"""畸形字节流对抗编解码台 · 对抗报告。
+
+写口已接入 services.chain_gate：
+- 校验摘要未齐 → 拒绝出报（GateError 400，带稳定 code 与拒因）；
+- 同一 chk_no 并发抢出报 → 出报锁 + 唯一约束保证仅一台落主边，败者 409；
+- 列表行附带 gate_state / shadow / false_green 对账注解。
+"""
 from __future__ import annotations
 from typing import Any
 from db import audit, connect, now_iso
 from services.policy import validate_status
+from services import chain_gate
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
+    with connect() as conn:
+        rows = conn.execute("SELECT * FROM fight_report ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [chain_gate.annotate_report(dict(r)) for r in rows]
+
+
+def list_raw(limit: int = 500) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute("SELECT * FROM fight_report ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
@@ -19,36 +32,8 @@ def get_item(item_id: int) -> dict[str, Any] | None:
 
 
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
-    data = dict(payload or {})
-    data.setdefault("status", "草稿")
-    data.setdefault("note", "")
-    for key in ['rpt_no', 'chk_no', 'score', 'verdict']:
-        if data.get(key) in (None, ""):
-            raise ValueError(f"{key}不能为空")
-    if "score" in data and "score" != "fixture_path":
-        try:
-            if data["score"] not in ("", None):
-                data["score"] = float(data["score"])
-        except (TypeError, ValueError):
-            pass
-    data["created_at"] = now_iso()
-    data["updated_at"] = now_iso()
-    data["actor"] = actor or "system"
-    cols = ['rpt_no', 'chk_no', 'score', 'verdict', 'status', 'note', 'actor', 'created_at', 'updated_at']
-    values = [data.get(c) for c in cols]
-    ph = ", ".join("?" for _ in cols)
-    with connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO fight_report (" + ", ".join(cols) + ") VALUES (" + ph + ")",
-            values,
-        )
-        conn.commit()
-        item_id = int(cur.lastrowid)
-    audit("fight_report", item_id, "create", "对抗报告写入", actor)
-    item = get_item(item_id)
-    if not item:
-        raise ValueError("写入后读取失败")
-    return item
+    # 唯一报告写口：内部完成校验齐套闸、出报锁与主行同事务原子提交。
+    return chain_gate.issue_report(payload or {}, actor)
 
 
 def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
@@ -58,6 +43,16 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    # 报告层不得自造绿：把报告提拔为正式/出报态时，校验主册必须齐套。
+    if chain_gate.status_is_pass(status):
+        cs = chain_gate.chk_state(str(old.get("chk_no") or ""))
+        if not cs["complete"]:
+            raise chain_gate.GateError(
+                400, "CHECKSUM_INCOMPLETE",
+                f"报告 {old.get('rpt_no')} 不得在校验缺项时提拔为「{status}」：{cs['reason']}",
+                {"item_id": item_id, "chk_no": old.get("chk_no"),
+                 "missing_cells": cs["missing_cells"]},
+            )
     with connect() as conn:
         conn.execute(
             "UPDATE fight_report SET status=?, updated_at=? WHERE id=?",
@@ -72,7 +67,7 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
 
 
 def summarize() -> dict[str, Any]:
-    rows = list_items(500)
+    rows = list_raw(500)
     by: dict[str, int] = {}
     for r in rows:
         st = str(r.get("status") or "未知")
@@ -86,7 +81,7 @@ def page_bundle() -> dict[str, Any]:
         "title": "对抗报告",
         "table": "fight_report",
         "summary": summarize(),
-        "note": "对抗报告写口服务本工序；下游联读走 mal_gate。",
+        "note": "对抗报告写口已挂校验齐套闸与出报锁；缺摘要键拒出报，并发同单只胜一台。",
         "key_field": "rpt_no",
     }
 
@@ -218,4 +213,3 @@ def rpts_check_25() -> str:
 
 def rpts_bundle() -> list[str]:
     return [fn() for fn in [rpts_check_01, rpts_check_02, rpts_check_03, rpts_check_04, rpts_check_05, rpts_check_06, rpts_check_07, rpts_check_08, rpts_check_09, rpts_check_10, rpts_check_11, rpts_check_12, rpts_check_13, rpts_check_14, rpts_check_15, rpts_check_16, rpts_check_17, rpts_check_18, rpts_check_19, rpts_check_20, rpts_check_21, rpts_check_22, rpts_check_23, rpts_check_24, rpts_check_25]]
-

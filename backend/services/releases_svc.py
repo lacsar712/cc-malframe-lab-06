@@ -1,12 +1,25 @@
 # -*- coding: utf-8 -*-
-"""畸形字节流对抗编解码台 · 放行签发。"""
+"""畸形字节流对抗编解码台 · 放行签发（签发预挂队列）。
+
+写口已接入 services.chain_gate 的全链对账：
+- 缺摘要的影子报告 / 空对抗分 / 非正式候补行一律不得签发（400 + 拒因）；
+- 同一 rpt_no 并发签发由签发锁 + UNIQUE 兜底，不产生双签发边；
+- 列表行附带 signable / false_green 注解，对账把缺项报告刷成假绿会被显式标红。
+"""
 from __future__ import annotations
 from typing import Any
 from db import audit, connect, now_iso
 from services.policy import validate_status
+from services import chain_gate
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
+    with connect() as conn:
+        rows = conn.execute("SELECT * FROM release_sign ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    return [chain_gate.annotate_release(dict(r)) for r in rows]
+
+
+def list_raw(limit: int = 500) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute("SELECT * FROM release_sign ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
@@ -19,36 +32,8 @@ def get_item(item_id: int) -> dict[str, Any] | None:
 
 
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
-    data = dict(payload or {})
-    data.setdefault("status", "草稿")
-    data.setdefault("note", "")
-    for key in ['rel_no', 'rpt_no', 'signer', 'seal']:
-        if data.get(key) in (None, ""):
-            raise ValueError(f"{key}不能为空")
-    if "signer" in data and "signer" != "fixture_path":
-        try:
-            if data["signer"] not in ("", None):
-                data["signer"] = float(data["signer"])
-        except (TypeError, ValueError):
-            pass
-    data["created_at"] = now_iso()
-    data["updated_at"] = now_iso()
-    data["actor"] = actor or "system"
-    cols = ['rel_no', 'rpt_no', 'signer', 'seal', 'status', 'note', 'actor', 'created_at', 'updated_at']
-    values = [data.get(c) for c in cols]
-    ph = ", ".join("?" for _ in cols)
-    with connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO release_sign (" + ", ".join(cols) + ") VALUES (" + ph + ")",
-            values,
-        )
-        conn.commit()
-        item_id = int(cur.lastrowid)
-    audit("release_sign", item_id, "create", "放行签发写入", actor)
-    item = get_item(item_id)
-    if not item:
-        raise ValueError("写入后读取失败")
-    return item
+    # 唯一签发写口：内部完成全链齐套校验、签发锁与主行同事务原子提交。
+    return chain_gate.issue_release(payload or {}, actor)
 
 
 def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
@@ -58,6 +43,15 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    # 签发层不得自造绿：把预挂记录推进为已签发时，必须全链可签发。
+    if chain_gate.status_is_signed(status):
+        info = chain_gate.signability_safe(str(old.get("rpt_no") or ""))
+        if not info.get("signable"):
+            raise chain_gate.GateError(
+                400, "CHAIN_NOT_SIGNABLE",
+                f"签发单 {old.get('rel_no')}（报告 {old.get('rpt_no')}）不得推进为「{status}」：{info.get('reason')}",
+                {"item_id": item_id, "rpt_no": old.get("rpt_no")},
+            )
     with connect() as conn:
         conn.execute(
             "UPDATE release_sign SET status=?, updated_at=? WHERE id=?",
@@ -72,7 +66,7 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
 
 
 def summarize() -> dict[str, Any]:
-    rows = list_items(500)
+    rows = list_raw(500)
     by: dict[str, int] = {}
     for r in rows:
         st = str(r.get("status") or "未知")
@@ -86,7 +80,7 @@ def page_bundle() -> dict[str, Any]:
         "title": "放行签发",
         "table": "release_sign",
         "summary": summarize(),
-        "note": "放行签发写口服务本工序；下游联读走 mal_gate。",
+        "note": "签发预挂队列以校验主册→报告边对账为准；缺项影子报告不得刷成可签发假绿。",
         "key_field": "rel_no",
     }
 
@@ -218,4 +212,3 @@ def rels_check_25() -> str:
 
 def rels_bundle() -> list[str]:
     return [fn() for fn in [rels_check_01, rels_check_02, rels_check_03, rels_check_04, rels_check_05, rels_check_06, rels_check_07, rels_check_08, rels_check_09, rels_check_10, rels_check_11, rels_check_12, rels_check_13, rels_check_14, rels_check_15, rels_check_16, rels_check_17, rels_check_18, rels_check_19, rels_check_20, rels_check_21, rels_check_22, rels_check_23, rels_check_24, rels_check_25]]
-

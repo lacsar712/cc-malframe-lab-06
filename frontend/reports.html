@@ -17,21 +17,29 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+    <section class="card gate-card" id="gate-card">
+      <div class="card-head"><h2>出报闸口 · 报告详情候补对账</h2><button type="button" id="btn-gate-refresh">刷新对账</button></div>
+      <div id="throughput-indicator" data-throughput>吞吐加载中…</div>
+      <div id="ledger-banner"></div>
+      <div id="gate-board" class="gate-board">对账加载中…</div>
+      <p class="muted gate-legend">报告详情与校验列表打同一把「出报锁」：缺摘要键在本页同样拒出报，红徽拒因常驻；已落的缺项影子报告主行仍可见、挂靠边仍绑定，但只标「缺项影子」，不会变成可出报绿徽。补齐后该键唯一动作翻为出报；同一键不会同时出现缺项徽与可出报徽。</p>
+    </section>
     <section class="card">
-      <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
+      <div class="card-head"><h2>在仓数据（对抗报告主行）</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
     </section>
     <section class="card">
-      <h2>本工序写入</h2>
+      <h2>本工序写入 · 提交出报（服务端强校验）</h2>
       <form id="action-form" class="grid-form" data-write-only>
-        <label>报告单号<input name="rpt_no" type="text" required /></label>
-        <label>核验单号<input name="chk_no" type="text" required /></label>
-        <label>对抗得分<input name="score" type="number" required /></label>
+        <label>报告单号<input name="rpt_no" type="text" required placeholder="如 RPT-02" /></label>
+        <label>核验单号<input name="chk_no" type="text" required placeholder="必须已齐套，如 CHK-OK-01" /></label>
+        <label>对抗得分<input name="score" type="number" step="0.1" required /></label>
         <label>裁定语<input name="verdict" type="text" required /></label>
-        <label>status<input name="status" type="text" required /></label>
+        <label>status<input name="status" type="text" required placeholder="正式/草稿…" value="正式" /></label>
         <label>note<input name="note" type="text"  /></label>
-        <button type="submit" data-write-only>提交写入</button>
+        <button type="submit" data-write-only>提交出报</button>
       </form>
+      <p class="muted" style="font-size:.82rem">若核验单缺摘要，接口返回 400 与拒因，报告行不会落库；同一核验单并发抢出报仅一台成功，败者返回 409 出报锁冲突。</p>
     </section>
     <section class="card">
       <h2>工序汇总</h2>

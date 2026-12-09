@@ -40,6 +40,66 @@ th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; f
 .chip.warn { background: #7f1d1d; color: #fecaca; }
 .chip.ok { background: #064e3b; color: #6ee7b7; }
 .status-pill { font-weight: 600; color: #5eead4; }
+
+/* ===== malframe-06 闸口对账 / 唯一徽标 / 出报锁 / 吞吐指示 ===== */
+.mf-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700;
+  margin: 0 4px; white-space: nowrap; border: 1px solid transparent; }
+.mf-badge.block { background: #7f1d1d; color: #fecaca; border-color: #b91c1c; }
+.mf-badge.go { background: #0f766e; color: #ccfbf1; border-color: #14b8a6; }
+.mf-badge.ok { background: #064e3b; color: #6ee7b7; border-color: #10b981; }
+.mf-badge.neutral { background: #334155; color: #cbd5e1; border-color: #475569; font-weight: 500; }
+
+.throughput-tile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  background: #0b1226; border: 1px dashed #2dd4bf; border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+.throughput-tile .tp-label { font-weight: 800; color: #5eead4; letter-spacing: .05em; }
+.throughput-tile .tp-rate { font-size: 1.25rem; font-weight: 800; color: #fde68a; font-variant-numeric: tabular-nums; }
+.throughput-tile .tp-sub { font-size: .82rem; color: var(--muted); }
+.throughput-tile .tp-sub.ok { color: #6ee7b7; }
+.throughput-tile .tp-sub.warn { color: #fca5a5; }
+.throughput-tile .tp-sub.lock { color: #fcd34d; }
+
+.ledger-banner { border-radius: 10px; padding: 10px 14px; margin: 10px 0; font-size: .9rem; line-height: 1.6; }
+.ledger-banner.ok { background: #064e3b; color: #d1fae5; border: 1px solid #10b981; }
+.ledger-banner.bad { background: #7f1d1d; color: #fee2e2; border: 1px solid #ef4444; }
+.ledger-banner ul { margin: 6px 0 0; padding-left: 20px; }
+
+.gate-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.gs-item { font-size: .82rem; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: #0f172a; border: 1px solid var(--line); color: var(--ink); }
+.gs-item.block { background: #7f1d1d; color: #fecaca; border-color: #b91c1c; }
+.gs-item.go { background: #134e4a; color: #99f6e4; border-color: #14b8a6; }
+.gs-item.ok { background: #064e3b; color: #6ee7b7; border-color: #10b981; }
+
+.gate-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.gate-row { background: #0b1226; border: 1px solid var(--line); border-left-width: 5px; border-radius: 12px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 8px; }
+.gate-row.state-missing_summary, .gate-row.state-score_empty { border-left-color: #ef4444; }
+.gate-row.state-ready_to_report, .gate-row.state-ready_to_sign { border-left-color: #14b8a6; }
+.gate-row.state-signed { border-left-color: #10b981; }
+.gate-row-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gate-key { font-family: ui-monospace, Consolas, monospace; font-weight: 800; font-size: 1.02rem; color: #e0f2fe; }
+.gate-reason { font-size: .84rem; color: #fecaca; line-height: 1.5; }
+.gate-row.state-ready_to_report .gate-reason, .gate-row.state-ready_to_sign .gate-reason,
+.gate-row.state-signed .gate-reason { color: #a7f3d0; }
+.missing-cells { font-size: .8rem; color: #fca5a5; background: #450a0a; border-radius: 8px; padding: 6px 10px; }
+.gate-locks { display: flex; flex-wrap: wrap; gap: 6px; }
+.lock-tag { font-size: .76rem; padding: 2px 9px; border-radius: 999px; border: 1px solid #475569; color: #cbd5e1; background: #1e293b; }
+.lock-tag.bound { border-color: #f59e0b; color: #fde68a; background: #451a03; }
+.lock-tag.free { border-style: dashed; color: #94a3b8; }
+.edge-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.edge-list li { font-size: .82rem; background: #111c33; border-radius: 8px; padding: 6px 9px; line-height: 1.5; }
+.edge-rpt, .edge-rel { font-family: ui-monospace, Consolas, monospace; font-weight: 700; color: #bae6fd; }
+.gate-action-slot { margin-top: auto; display: flex; align-items: center; gap: 8px; }
+.action-none { font-size: .8rem; color: var(--muted); font-style: italic; }
+.gate-action { font: inherit; font-size: .88rem; font-weight: 700; padding: 9px 14px; border-radius: 9px;
+  border: none; cursor: pointer; color: #042f2e; background: linear-gradient(180deg, #5eead4, #14b8a6); }
+.gate-action.btn-sign { background: linear-gradient(180deg, #6ee7b7, #10b981); color: #052e16; }
+.gate-action:disabled { opacity: .55; cursor: not-allowed; }
+.gate-legend { font-size: .8rem; line-height: 1.7; border-top: 1px dashed var(--line); padding-top: 10px; margin-bottom: 0; }
+.gate-card .card-head h2 { margin: 0; }
+@media (max-width: 720px) {
+  .gate-rows { grid-template-columns: 1fr; }
+  .throughput-tile .tp-rate { font-size: 1.05rem; }
+}
 @media (max-width: 720px) {
   .mf-main { padding: 14px 10px 20px; }
   .mf-bottom { justify-content: flex-start; overflow-x: auto; }

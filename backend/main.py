@@ -38,7 +38,18 @@ def create_app() -> Flask:
 
 def main() -> None:
     app = create_app()
-    serve(app, host="0.0.0.0", port=PORT, threads=8)
+    # 持续写入压测下，服务端工作线程数与并发连接上限决定并发天花板；
+    # SQLite 侧由 WAL + busy_timeout + 写事务/业务键锁串行化保证不撞车，
+    # 线程/连接数可适度放大，避免高并发争用风暴时在 Waitress 入口排队饿死。
+    threads = int(os.environ.get("MALFRAME_THREADS") or "32")
+    connection_limit = int(os.environ.get("MALFRAME_CONNECTION_LIMIT") or "512")
+    serve(
+        app,
+        host="0.0.0.0",
+        port=PORT,
+        threads=threads,
+        connection_limit=connection_limit,
+    )
 
 
 if __name__ == "__main__":

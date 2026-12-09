@@ -17,21 +17,32 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+    <section class="card gate-card" id="gate-card">
+      <div class="card-head"><h2>出报闸口 · 校验列表同拒对账</h2><button type="button" id="btn-gate-refresh">刷新对账</button></div>
+      <div id="throughput-indicator" data-throughput>吞吐加载中…</div>
+      <div id="ledger-banner"></div>
+      <div id="gate-board" class="gate-board">对账加载中…</div>
+      <p class="muted gate-legend">徽标唯一原则：缺摘要键只呈现「缺摘要·拒出报」红徽与拒因，且没有可点出报动作；补齐摘要并闭环后，同一键就地翻为「摘要齐·可出报」绿徽。缺项徽与可出报徽禁并写，同一键只许一种可推进现行。并发同核验单双台抢出报由「出报锁」串行，仅一台落主边，败者收 409，不双写、不撕裂。</p>
+    </section>
     <section class="card">
-      <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
+      <div class="card-head"><h2>在仓数据（校验主册）</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>
     </section>
     <section class="card">
-      <h2>本工序写入</h2>
+      <h2>本工序写入 / 补齐摘要</h2>
       <form id="action-form" class="grid-form" data-write-only>
-        <label>核验单号<input name="chk_no" type="text" required /></label>
+        <label>核验单号<input name="chk_no" type="text" required placeholder="如 CHK-01" /></label>
         <label>展档单号<input name="arc_no" type="text" required /></label>
-        <label>期望摘要<input name="expect_hex" type="text" required /></label>
-        <label>实测摘要<input name="got_hex" type="text" required /></label>
-        <label>status<input name="status" type="text" required /></label>
+        <label>期望摘要<input name="expect_hex" type="text" required placeholder="64位hex" /></label>
+        <label>实测摘要<input name="got_hex" type="text" required placeholder="补齐时与期望一致" /></label>
+        <label>status<input name="status" type="text" required placeholder="已完成/待验/正式…" /></label>
         <label>note<input name="note" type="text"  /></label>
-        <button type="submit" data-write-only>提交写入</button>
+        <button type="submit" data-write-only>提交校验行</button>
       </form>
+      <div class="row" style="margin-top:10px" data-write-only>
+        <label style="flex:1">一键补齐缺摘要核验单（对齐实测=期望并闭环）<input id="complete-chk" type="text" placeholder="输入 chk_no，如 CHK-01" /></label>
+        <button type="button" id="btn-complete-chk">补齐并翻态</button>
+      </div>
     </section>
     <section class="card">
       <h2>工序汇总</h2>
